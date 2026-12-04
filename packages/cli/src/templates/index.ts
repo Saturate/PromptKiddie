@@ -1,10 +1,13 @@
 export interface WorkspaceVars {
   name: string;
   engagementId: string;
+  slug: string;
   target: string;
   type: string;
   scope: string;
   apiUrl: string;
+  pkRoot: string;
+  databaseUrl: string;
 }
 
 export function renderAgentsMd(v: WorkspaceVars): string {
@@ -112,4 +115,29 @@ export function renderSettings(_v: WorkspaceVars): string {
       ],
     },
   }, null, 2);
+}
+
+export function renderMcpJson(v: WorkspaceVars): string {
+  return JSON.stringify({
+    mcpServers: {
+      promptkiddie: {
+        command: "node",
+        args: [`${v.pkRoot}/packages/mcp-server/dist/index.js`],
+        env: {
+          DATABASE_URL: v.databaseUrl,
+        },
+      },
+      "promptkiddie-tooling": {
+        command: "node",
+        args: [`${v.pkRoot}/packages/tooling-mcp/dist/index.js`],
+        env: {
+          PK_TOOLING_CONTAINER: `pk-worker-${v.slug}`,
+        },
+      },
+    },
+  }, null, 2) + "\n";
+}
+
+export function renderPkConfig(v: WorkspaceVars): string {
+  return `[api]\nurl = "${v.apiUrl}"\n`;
 }

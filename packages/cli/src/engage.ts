@@ -1,9 +1,13 @@
 import { existsSync, mkdirSync, writeFileSync, symlinkSync, copyFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { getRepo, loadConfig } from "@promptkiddie/core";
-import { renderAgentsMd, renderEnv, renderGitignore, renderSettings, type WorkspaceVars } from "./templates/index.js";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const PK_ROOT = resolve(__dirname, "..", "..", "..");
+import { renderAgentsMd, renderEnv, renderGitignore, renderSettings, renderMcpJson, renderPkConfig, type WorkspaceVars } from "./templates/index.js";
 import { guardSourceRepo } from "./guards.js";
 
 const green = (s: string) => `\x1b[32m${s}\x1b[0m`;
@@ -90,10 +94,13 @@ export async function engage(name: string, opts: EngageOptions): Promise<void> {
   const vars: WorkspaceVars = {
     name,
     engagementId,
+    slug,
     target: opts.target ?? "see engagement",
     type: opts.type ?? "ctf",
     scope: opts.scope ?? "",
-    apiUrl: config.api.url ?? "",
+    apiUrl: config.api.url ?? `http://localhost:${config.api.port}`,
+    pkRoot: PK_ROOT,
+    databaseUrl: config.database.url,
   };
 
   // Write workspace files
@@ -109,6 +116,12 @@ export async function engage(name: string, opts: EngageOptions): Promise<void> {
 
   writeIfMissing(join(wsDir, ".env"), renderEnv(vars), ".env");
   writeIfMissing(join(wsDir, ".gitignore"), renderGitignore(), ".gitignore");
+  writeIfMissing(join(wsDir, ".mcp.json"), renderMcpJson(vars), ".mcp.json");
+
+  // .pk/config.toml
+  const pkDir = join(wsDir, ".pk");
+  if (!existsSync(pkDir)) mkdirSync(pkDir, { recursive: true });
+  writeIfMissing(join(pkDir, "config.toml"), renderPkConfig(vars), ".pk/config.toml");
 
   // .claude/settings.local.json
   const claudeDir = join(wsDir, ".claude");

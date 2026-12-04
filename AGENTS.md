@@ -128,9 +128,20 @@ The daemon spawns `pk-worker-<slug>` containers per engagement using the `pk-age
 
 No global test command yet. Run per-package where tests exist. Rust packages use `cargo test`. The `core` package has the most coverage.
 
-## Engagement vs dev
+## This repo is for development only
 
-This repo serves two purposes: platform development and running engagements. The hooks, agent definitions, and CLAUDE.md for engagements are scaffolded by `pk init` into `.claude/settings.local.json` (gitignored). If you're doing dev work, you don't need to run `pk init`.
+This is the PK source repo. Do not run engagements from here; do not store evidence, loot, scan output, or target data in this tree. The `.pksource` marker file triggers guards that warn or block engagement commands run from this directory.
+
+Engagements live in a separate workspace directory, default `~/engagements/<slug>/`. To scaffold one:
+
+```bash
+pk engage "My Engagement" --target 10.10.10.1 --type ctf
+cd ~/engagements/my-engagement && claude
+```
+
+`pk engage` creates the workspace, registers the engagement in the DB, writes an AGENTS.md / CLAUDE.md / .env / settings, and starts a worker container. Override the base directory with `--base-dir` or the `PK_ENGAGEMENTS_DIR` env var.
+
+If you are working in this repo you are doing platform development: building packages, fixing bugs, writing tests. You do not need `pk engage` or `pk init`.
 
 ## Rust binaries
 

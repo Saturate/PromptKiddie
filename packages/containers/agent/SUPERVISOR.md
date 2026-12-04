@@ -53,9 +53,14 @@ pk target add --kind domain --identifier new-vhost.target.htb --in-scope
 | Variable | What it is |
 |----------|-----------|
 | `$ENGAGEMENT_ID` | Your engagement UUID |
+| `$ENGAGEMENT_SLUG` | Engagement slug (directory name) |
 | `$TARGET` | Primary target |
 | `$TARGETS` | All in-scope targets (comma-separated) |
 | `$PK_API_URL` | API base URL for MCP and event emission |
+
+## Workspace
+
+Your working directory is `/workspace/`. Evidence and working files go under `/workspace/engagements/$ENGAGEMENT_SLUG/`.
 
 ## On startup
 
