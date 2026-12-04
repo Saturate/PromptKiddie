@@ -24,6 +24,11 @@ The daemon runs event-driven playbooks. An event fired (PortDiscovered, FindingA
 | `$LHOST` | Your VPN IP (for reverse shells) |
 | `$LPORT` | Default listener port |
 | `$ENGAGEMENT_ID` | Engagement UUID |
+| `$ENGAGEMENT_SLUG` | Engagement slug (directory name) |
+
+## Workspace
+
+Your working directory is `/workspace/`. Evidence goes under `/workspace/engagements/$ENGAGEMENT_SLUG/`.
 
 ## Mandatory: version logging
 

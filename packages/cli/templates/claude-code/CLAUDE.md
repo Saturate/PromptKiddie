@@ -122,7 +122,9 @@ pk msg poll
 If `pk` isn't built yet, run `pnpm build` first. All commands read `DATABASE_URL` from
 `.env`.
 
-## Evidence on disk
+## Workspace layout
+
+This directory is an engagement workspace, separate from the PK source repo. It was scaffolded by `pk engage` into `~/engagements/<slug>/` (or `$PK_ENGAGEMENTS_DIR/<slug>/`). Do not write engagement data back to the PK source repo.
 
 Raw artifacts go under `engagements/<engagement-slug>/` (gitignored). Register each with
 `pk evidence add` so it's hashed and linked. Never commit target/client data.
