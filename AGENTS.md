@@ -132,14 +132,14 @@ No global test command yet. Run per-package where tests exist. Rust packages use
 
 This is the PK source repo. Do not run engagements from here; do not store evidence, loot, scan output, or target data in this tree. The `.pksource` marker file triggers guards that warn or block engagement commands run from this directory.
 
-Engagements live in a separate workspace directory, default `~/engagements/<slug>/`. To scaffold one:
+Engagements live in a shared workspace directory, default `~/engagements/`. One workspace holds all engagements; each gets its own evidence subdirectory. To create an engagement:
 
 ```bash
 pk engage "My Engagement" --target 10.10.10.1 --type ctf
-cd ~/engagements/my-engagement && claude
+cd ~/engagements && claude
 ```
 
-`pk engage` creates the workspace, registers the engagement in the DB, writes an AGENTS.md / CLAUDE.md / .env / settings, and starts a worker container. Override the base directory with `--base-dir` or the `PK_ENGAGEMENTS_DIR` env var.
+The first `pk engage` scaffolds the workspace config (`.mcp.json`, `.pk/config.toml`, `CLAUDE.md`, `.env`). Subsequent calls add engagements and evidence dirs without touching the shared config. Override the workspace location with `--base-dir` or the `PK_ENGAGEMENTS_DIR` env var.
 
 If you are working in this repo you are doing platform development: building packages, fixing bugs, writing tests. You do not need `pk engage` or `pk init`.
 

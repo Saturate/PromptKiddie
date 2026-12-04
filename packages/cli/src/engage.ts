@@ -7,7 +7,7 @@ import { getRepo, loadConfig } from "@promptkiddie/core";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PK_ROOT = resolve(__dirname, "..", "..", "..");
-import { renderAgentsMd, renderEnv, renderGitignore, renderSettings, renderMcpJson, renderPkConfig, type WorkspaceVars } from "./templates/index.js";
+import { renderWorkspaceMd, renderEnv, renderGitignore, renderSettings, renderMcpJson, renderPkConfig, type WorkspaceVars } from "./templates/index.js";
 import { guardSourceRepo } from "./guards.js";
 
 const green = (s: string) => `\x1b[32m${s}\x1b[0m`;
@@ -46,19 +46,44 @@ export async function engage(name: string, opts: EngageOptions): Promise<void> {
   const repo = getRepo();
   const slug = slugify(name);
   const baseDir = opts.baseDir ?? process.env.PK_ENGAGEMENTS_DIR ?? join(homedir(), "engagements");
-  const wsDir = resolve(baseDir, slug);
 
   console.log();
   console.log(`  ${bold("PK Engage")} ${dim(name)}`);
   console.log();
 
-  // Create workspace directory
-  if (!existsSync(wsDir)) {
-    mkdirSync(wsDir, { recursive: true });
-    ok(`Created ${wsDir}`);
-  } else {
-    skip(wsDir);
+  // Ensure workspace root exists
+  if (!existsSync(baseDir)) {
+    mkdirSync(baseDir, { recursive: true });
+    ok(`Created workspace ${baseDir}`);
   }
+
+  // Shared workspace config (written once, skipped on subsequent engagements)
+  const wsVars: WorkspaceVars = {
+    apiUrl: config.api.url ?? `http://localhost:${config.api.port}`,
+    pkRoot: PK_ROOT,
+    databaseUrl: config.database.url,
+  };
+
+  writeIfMissing(join(baseDir, "AGENTS.md"), renderWorkspaceMd(), "AGENTS.md");
+  const claudePath = join(baseDir, "CLAUDE.md");
+  if (!existsSync(claudePath)) {
+    symlinkSync("AGENTS.md", claudePath);
+    ok("CLAUDE.md -> AGENTS.md");
+  } else {
+    skip("CLAUDE.md");
+  }
+
+  writeIfMissing(join(baseDir, ".env"), renderEnv(wsVars), ".env");
+  writeIfMissing(join(baseDir, ".gitignore"), renderGitignore(), ".gitignore");
+  writeIfMissing(join(baseDir, ".mcp.json"), renderMcpJson(wsVars), ".mcp.json");
+
+  const pkDir = join(baseDir, ".pk");
+  if (!existsSync(pkDir)) mkdirSync(pkDir, { recursive: true });
+  writeIfMissing(join(pkDir, "config.toml"), renderPkConfig(wsVars), ".pk/config.toml");
+
+  const claudeDir = join(baseDir, ".claude");
+  if (!existsSync(claudeDir)) mkdirSync(claudeDir, { recursive: true });
+  writeIfMissing(join(claudeDir, "settings.local.json"), renderSettings(wsVars), ".claude/settings.local.json");
 
   // Create engagement in DB
   let engagementId: string;
@@ -91,68 +116,30 @@ export async function engage(name: string, opts: EngageOptions): Promise<void> {
     }
   }
 
-  const vars: WorkspaceVars = {
-    name,
-    engagementId,
-    slug,
-    target: opts.target ?? "see engagement",
-    type: opts.type ?? "ctf",
-    scope: opts.scope ?? "",
-    apiUrl: config.api.url ?? `http://localhost:${config.api.port}`,
-    pkRoot: PK_ROOT,
-    databaseUrl: config.database.url,
-  };
-
-  // Write workspace files
-  writeIfMissing(join(wsDir, "AGENTS.md"), renderAgentsMd(vars), "AGENTS.md");
-
-  const claudePath = join(wsDir, "CLAUDE.md");
-  if (!existsSync(claudePath)) {
-    symlinkSync("AGENTS.md", claudePath);
-    ok("CLAUDE.md -> AGENTS.md");
-  } else {
-    skip("CLAUDE.md");
-  }
-
-  writeIfMissing(join(wsDir, ".env"), renderEnv(vars), ".env");
-  writeIfMissing(join(wsDir, ".gitignore"), renderGitignore(), ".gitignore");
-  writeIfMissing(join(wsDir, ".mcp.json"), renderMcpJson(vars), ".mcp.json");
-
-  // .pk/config.toml
-  const pkDir = join(wsDir, ".pk");
-  if (!existsSync(pkDir)) mkdirSync(pkDir, { recursive: true });
-  writeIfMissing(join(pkDir, "config.toml"), renderPkConfig(vars), ".pk/config.toml");
-
-  // .claude/settings.local.json
-  const claudeDir = join(wsDir, ".claude");
-  if (!existsSync(claudeDir)) mkdirSync(claudeDir, { recursive: true });
-  writeIfMissing(join(claudeDir, "settings.local.json"), renderSettings(vars), ".claude/settings.local.json");
-
-  // Evidence subdirectories
+  // Per-engagement evidence directories
   const evidenceDirs = ["recon", "enum", "exploit", "loot", "report"];
-  const engDir = join(wsDir, "engagements", slug);
+  const engDir = join(baseDir, slug);
   if (!existsSync(engDir)) mkdirSync(engDir, { recursive: true });
   for (const sub of evidenceDirs) {
     const p = join(engDir, sub);
     if (!existsSync(p)) mkdirSync(p, { recursive: true });
   }
-  ok(`engagements/${slug}/ (${evidenceDirs.join(", ")})`);
+  ok(`${slug}/ (${evidenceDirs.join(", ")})`);
 
-  // VPN config
+  // VPN config (shared across engagements)
   if (opts.vpn) {
-    const vpnDir = join(wsDir, "vpn");
+    const vpnDir = join(baseDir, "vpn");
     if (!existsSync(vpnDir)) mkdirSync(vpnDir, { recursive: true });
     const dest = join(vpnDir, opts.vpn.split("/").pop()!);
     copyFileSync(opts.vpn, dest);
     ok(`VPN config: ${dest}`);
   }
 
-  // Start worker container
+  // Ensure shared worker container is running
   console.log();
-  const workerName = `pk-worker-${slug}`;
+  const workerName = "pk-worker";
   try {
-    // Check if already running
-    const running = execFileSync("docker", ["ps", "-q", "--filter", `name=${workerName}`], { timeout: 5000 }).toString().trim();
+    const running = execFileSync("docker", ["ps", "-q", "--filter", `name=^/${workerName}$`], { timeout: 5000 }).toString().trim();
     if (running) {
       skip(`Worker container ${workerName} already running`);
     } else {
@@ -161,10 +148,8 @@ export async function engage(name: string, opts: EngageOptions): Promise<void> {
         "run", "-d",
         "--name", workerName,
         "--network", "pk-network",
-        "-e", `ENGAGEMENT_ID=${engagementId}`,
-        "-e", `ENGAGEMENT_SLUG=${slug}`,
         "-e", "PK_CONTAINER=1",
-        "-v", `${engDir}:/workspace/engagements/${slug}`,
+        "-v", `${resolve(baseDir)}:/workspace`,
         "pk-agent",
         "sleep", "infinity",
       ], { timeout: 30000 });
@@ -179,21 +164,22 @@ export async function engage(name: string, opts: EngageOptions): Promise<void> {
   console.log();
   console.log(`  ${bold(green("PK is ready."))}`);
   console.log();
-  console.log(`  Workspace:   ${wsDir}`);
-  console.log(`  Engagement:  ${engagementId}`);
+  console.log(`  Workspace:   ${baseDir}`);
+  console.log(`  Engagement:  ${engagementId} (${slug})`);
   if (opts.target) console.log(`  Target:      ${opts.target}`);
+  console.log(`  Evidence:    ${engDir}/`);
   console.log();
-  console.log(`  Next: open this directory in Claude Code:`);
-  console.log(`    ${dim(`cd ${wsDir} && claude`)}`);
+  console.log(`  Next: open the workspace in Claude Code:`);
+  console.log(`    ${dim(`cd ${baseDir} && claude`)}`);
   console.log();
 
   // Open in Claude Code if requested
   if (opts.open) {
     try {
-      execFileSync("claude", [wsDir], { stdio: "inherit", timeout: 5000 });
+      execFileSync("claude", [baseDir], { stdio: "inherit", timeout: 5000 });
     } catch {
       try {
-        execFileSync("code", [wsDir], { stdio: "inherit", timeout: 5000 });
+        execFileSync("code", [baseDir], { stdio: "inherit", timeout: 5000 });
       } catch {}
     }
   }
