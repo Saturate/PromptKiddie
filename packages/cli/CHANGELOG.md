@@ -1,3 +1,9 @@
+## 0.1.4 (2026-12-04)
+
+### Features
+
+- scaffold .mcp.json and .pk/config.toml in pk engage workspaces (#38)
+
 ## 0.1.3 (2026-11-11)
 
 ### Features
