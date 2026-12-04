@@ -1,13 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { renderMcpJson, renderPkConfig, renderSettings, renderEnv, type WorkspaceVars } from "./index.js";
+import { renderMcpJson, renderPkConfig, renderSettings, renderEnv, renderWorkspaceMd, type WorkspaceVars } from "./index.js";
 
 const VARS: WorkspaceVars = {
-  name: "Test Engagement",
-  engagementId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-  slug: "test-engagement",
-  target: "10.10.10.1",
-  type: "ctf",
-  scope: "test scope",
   apiUrl: "http://localhost:3200",
   pkRoot: "/opt/pk",
   databaseUrl: "postgres://pk:pk@localhost:5432/promptkiddie",
@@ -36,10 +30,10 @@ describe("renderMcpJson", () => {
     expect(parsed.mcpServers.promptkiddie.env.DATABASE_URL).toBe(VARS.databaseUrl);
   });
 
-  it("sets PK_TOOLING_CONTAINER to pk-worker-<slug>", () => {
+  it("sets PK_TOOLING_CONTAINER to shared pk-worker", () => {
     const parsed = JSON.parse(renderMcpJson(VARS));
     expect(parsed.mcpServers["promptkiddie-tooling"].env.PK_TOOLING_CONTAINER).toBe(
-      "pk-worker-test-engagement",
+      "pk-worker",
     );
   });
 });
@@ -63,9 +57,18 @@ describe("renderSettings", () => {
 });
 
 describe("renderEnv", () => {
-  it("includes engagement ID and API URL", () => {
+  it("includes API URL without engagement ID", () => {
     const env = renderEnv(VARS);
-    expect(env).toContain(`PK_ENGAGEMENT=${VARS.engagementId}`);
     expect(env).toContain(`PK_API_URL=${VARS.apiUrl}`);
+    expect(env).not.toContain("PK_ENGAGEMENT=");
+  });
+});
+
+describe("renderWorkspaceMd", () => {
+  it("describes a shared workspace", () => {
+    const md = renderWorkspaceMd();
+    expect(md).toContain("shared");
+    expect(md).toContain("list_engagements");
+    expect(md).toContain("pk engage");
   });
 });
