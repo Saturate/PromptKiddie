@@ -128,7 +128,7 @@ async function spawnAgentContainer(repo: Repo, engagementId: string, image: stri
   setTimeout(() => { try { unlinkSync(tomlPath); } catch {} }, 10000);
 
   // Forward auth tokens
-  for (const key of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]) {
+  for (const key of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "OLLAMA_HOST", "OLLAMA_MODELS"]) {
     if (process.env[key]) dockerArgs.push("-e", `${key}=${process.env[key]}`);
   }
 
@@ -421,7 +421,7 @@ export async function startDaemon(opts: DaemonOpts) {
       } catch {}
 
       // Forward auth tokens
-      for (const key of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]) {
+      for (const key of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "OLLAMA_HOST", "OLLAMA_MODELS"]) {
         if (process.env[key]) orchDockerArgs.push("-e", `${key}=${process.env[key]}`);
       }
 
