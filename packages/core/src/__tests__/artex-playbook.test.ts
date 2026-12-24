@@ -92,16 +92,17 @@ describe("artex_planner", () => {
 });
 
 describe("artex_worker", () => {
-  it("records an attempted discovery for the dispatched intent", async () => {
-    const ctx = createMockContext({ event: { type: "IntentQueued", payload: { id: "w1", goal: "enum web" } } });
-    await action("artex_worker").run!(ctx);
-    expect(ctx.discoveries).toHaveLength(1);
-    expect(ctx.discoveries[0].type).toBe("attempted");
-    expect(ctx.discoveries[0].category).toBe("intent");
+  it("is a prompt-only agent action so the daemon spawns it", () => {
+    const w = action("artex_worker");
+    expect(w.prompt).toBeTruthy();
+    expect(w.run).toBeUndefined();
   });
 
-  it("is an agent action carrying a prompt", () => {
-    expect(action("artex_worker").prompt).toBeTruthy();
+  it("triggers on IntentQueued and carries the intent goal/id into the prompt", () => {
+    const w = action("artex_worker");
+    expect(w.on({ id: "e", type: "IntentQueued", payload: {}, source: "t", engagementId: "t", createdAt: new Date() })).toBe(true);
+    expect(w.prompt).toContain("{goal}");
+    expect(w.prompt).toContain("{id}");
   });
 });
 

@@ -147,9 +147,10 @@ const planner: Action = {
 };
 
 /**
- * Worker. Executes one queued intent as an agent. Records an `attempted` marker
- * before the agent runs so coverage reflects the attempt even if the agent
- * under-reports; the agent writes its own discoveries/findings via pk tools.
+ * Worker. Executes one queued intent as an agent. Prompt-only on purpose: the
+ * daemon spawns a Cartridge agent only for actions with no `run` (a run+prompt
+ * action runs `run` and never spawns). The agent writes its own discoveries and
+ * findings via the pk tools, and the daemon records the spawn as an attempt.
  */
 const worker: Action = {
   name: "artex_worker",
@@ -157,11 +158,6 @@ const worker: Action = {
   on: (e) => e.type === "IntentQueued",
   emits: ["FindingAdded"],
   prompt: WORKER_PROMPT,
-  async run(ctx) {
-    const goal = String(ctx.event.payload.goal ?? "");
-    const id = String(ctx.event.payload.id ?? "");
-    await ctx.discover("attempted", "intent", `Dispatched intent: ${goal}`, { id });
-  },
 };
 
 /** Logs a terminal verdict; emits nothing so the loop stops. */

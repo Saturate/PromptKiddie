@@ -46,17 +46,26 @@ Enforce correctness in engine/DB code, not in prompts.
 
 ### Phasing
 
-**Phase 1 (this ADR's initial implementation):**
+**Phase 1 (initial implementation):**
 - `ARTEX_PLAYBOOK` in `packages/core/src/actions/artex.ts`, built on existing primitives
   (`emit`, `spawnLlm`, `discover`). The planner's coverage view is the engagement context
   payload that `spawnLlm` already includes (discoveries + findings).
+- The daemon emits `StallDetected` after a quiet window (`PK_STALL_QUIET_MS`, default 30s) with
+  no new events and no in-flight actions, carrying a monotonic round and stopping once a terminal
+  verdict event is seen. This is armed only when the active playbook listens for `StallDetected`,
+  so the CTF/pentest playbooks are unaffected. This is the quiet-period heuristic; the
+  transactional fixed point is phase 2.
+- The daemon dedup key now includes the event's `id`, so the loop's custom events
+  (`IntentQueued` with distinct ids) are not collapsed; `StallDetected` carries `force` to
+  re-run the planner each round.
+- The worker action is prompt-only, because the daemon spawns an agent only for actions with no
+  `run` (a run+prompt action runs `run` and never spawns).
 - The playbook is opt-in and additive; existing playbooks are unchanged.
 
 **Phase 2 (follow-up, needs a migration):**
-- Daemon emits `StallDetected` on true quiescence: `activeActions` drained, no queued work,
-  carrying a monotonic stall/round count, and it stops once a terminal verdict event is seen.
-  Quiescence is checked as a fixed point, not a timer; a timer may prompt the check but does not
-  establish it.
+- Replace the quiet-window heuristic with a true quiescence fixed point: `activeActions` drained,
+  no queued work, and no in-flight agent runs, checked transactionally rather than on a timer; a
+  timer may prompt the check but does not establish it.
 - An `intents` table with an atomic claim (`FOR UPDATE SKIP LOCKED`, monotonic
   `lease_generation`, completion matching `(intent_id, worker_id, lease_generation)` or
   discarding its results, and a reaper for expired leases).
