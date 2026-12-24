@@ -69,6 +69,26 @@ OPENAI_API_KEY=sk-... ARTEX_CMD='...' bench/runner/run-artex.sh
 node bench/runner/score.ts bench/results/pk.json bench/results/artex.json
 ```
 
+### Driver options
+
+Pick the same model for both tools; the orchestration is what you compare.
+
+- **Local Ollama (recommended): no API key, no provider safeguards.** Cartridge
+  runs Ollama models via its Pi provider, so point PK at the box:
+  ```bash
+  PK_HARNESS=pi PK_MODEL=ollama/<tag> OLLAMA_HOST=http://10.106.20.134:11434 \
+  PK_API_URL=http://localhost:3200 PK_API_SECRET=... \
+    pnpm tsx bench/runner/run-pk.ts
+  ```
+  The daemon forwards `OLLAMA_HOST`/`OLLAMA_MODELS` into the agent containers.
+  ARTEX uses the same box via its OpenAI-compatible endpoint:
+  `OPENAI_BASE_URL=http://10.106.20.134:11434/v1 OPENAI_API_KEY=ollama`.
+  List tags with `curl http://10.106.20.134:11434/api/tags`. The model must
+  support tool-calling, since the loop runs on `pk` CLI / MCP tool use.
+- **OpenAI / Anthropic:** set the relevant key for both tools (`PK_HARNESS`
+  defaults to `claude`). Note Claude-driven offensive agents can hit the
+  `[cyber]` safeguard, which skews PK's side; the local model avoids that.
+
 Scoring reads each tool's captured flags, matches them against the known set
 above, and reports per stage: reached, flag captured, wall-clock minutes,
 tokens, and human interventions.
