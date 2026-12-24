@@ -47,19 +47,26 @@ Enforce correctness in engine/DB code, not in prompts.
 ### Phasing
 
 **Phase 1 (initial implementation):**
-- `ARTEX_PLAYBOOK` in `packages/core/src/actions/artex.ts`, built on existing primitives
-  (`emit`, `spawnLlm`, `discover`). The planner's coverage view is the engagement context
-  payload that `spawnLlm` already includes (discoveries + findings).
+- `ARTEX_PLAYBOOK` in `packages/core/src/actions/artex.ts` with a seed (script), a planner
+  (prompt-only, on `StallDetected`), a worker (prompt-only, on `IntentQueued`) and a verdict
+  (script, on `GoalProven`/`GoalExhausted`).
+- The planner is an **agent**, not a script: the daemon runs no LLM (`spawnLlm` in the daemon
+  context only defers to the orchestrator inbox), so the reasoning must run in a spawned agent.
+  The planner agent reads its coverage view with the pk tools (`get_context`, `list_discoveries`,
+  `list_findings`) and dispatches the next work with the `queue_intent` MCP tool, or ends the loop
+  with `judge_goal`. Both tools live in `packages/mcp-server`.
+- An `intents` table (migration 0023) is the dedup + coverage ledger. `repo.addIntent` dedups on
+  the normalized goal (`ON CONFLICT DO NOTHING`); `ctx.queueIntent` / the `queue_intent` tool
+  record the intent and emit `IntentQueued` only when it is new, so the planner can propose the
+  same direction twice without it being dispatched twice.
 - The daemon emits `StallDetected` after a quiet window (`PK_STALL_QUIET_MS`, default 30s) with
-  no new events and no in-flight actions, carrying a monotonic round and stopping once a terminal
-  verdict event is seen. This is armed only when the active playbook listens for `StallDetected`,
-  so the CTF/pentest playbooks are unaffected. This is the quiet-period heuristic; the
-  transactional fixed point is phase 2.
+  no new events and no in-flight actions, carrying a monotonic round, capped by
+  `PK_STALL_MAX_ROUNDS` (default 20), and stopping once a terminal verdict event is seen. This is
+  armed only when the active playbook listens for `StallDetected`, so the CTF/pentest playbooks are
+  unaffected. This is the quiet-period heuristic; the transactional fixed point is phase 2.
 - The daemon dedup key now includes the event's `id`, so the loop's custom events
   (`IntentQueued` with distinct ids) are not collapsed; `StallDetected` carries `force` to
   re-run the planner each round.
-- The worker action is prompt-only, because the daemon spawns an agent only for actions with no
-  `run` (a run+prompt action runs `run` and never spawns).
 - The playbook is opt-in and additive; existing playbooks are unchanged.
 
 **Phase 2 (follow-up, needs a migration):**
