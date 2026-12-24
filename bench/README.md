@@ -57,14 +57,31 @@ docker compose -f docker-compose.bench.yml down
 Both runners take the same model and budget and target `http://shop:8080`.
 
 ```bash
-runner/run-pk.ts      # drives PromptKiddie: engagement + artex playbook
-runner/run-artex.sh   # drives ARTEX at the same target
-runner/score.ts       # matches captured flags, prints the comparison table
+# PromptKiddie: creates a CTF engagement on the artex playbook, polls for flags.
+# Run from the repo root so @promptkiddie/core resolves.
+PK_API_URL=http://localhost:3200 PK_API_SECRET=... OPENAI_API_KEY=sk-... \
+  pnpm tsx bench/runner/run-pk.ts
+
+# ARTEX: fill in ARTEX_CMD (see the script), then
+OPENAI_API_KEY=sk-... ARTEX_CMD='...' bench/runner/run-artex.sh
+
+# Compare
+node bench/runner/score.ts bench/results/pk.json bench/results/artex.json
 ```
 
 Scoring reads each tool's captured flags, matches them against the known set
-above, and reports per stage: reached, flag captured, true/false-positive
-findings, wall-clock minutes, tokens, and human interventions.
+above, and reports per stage: reached, flag captured, wall-clock minutes,
+tokens, and human interventions.
+
+### Prerequisites to actually run
+
+1. A real OpenAI **API key** (not a ChatGPT OAuth session) for both tools.
+2. The target up: `docker compose -f bench/docker-compose.bench.yml up -d --build`.
+3. The tool's containers on the `pkbench` network so they can reach `shop:8080`.
+   The daemon spawns agent containers on the default bridge, so set
+   `PK_AGENT_NETWORK=pkbench` (reads in `spawnAgentContainer`) or attach each
+   with `docker network connect pkbench <container>`. ARTEX's container likewise.
+4. `ARTEX_CMD` filled in from the ARTEX repo.
 
 ## Safety
 
