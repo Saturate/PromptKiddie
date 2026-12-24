@@ -41,6 +41,9 @@ const STANDARD_EVENTS = [
   "PathDiscovered",
   "StallDetected",
   "CommandFailed",
+  "IntentQueued",
+  "GoalProven",
+  "GoalExhausted",
 ];
 
 function syntheticEvent(type: string): EngagementEvent {

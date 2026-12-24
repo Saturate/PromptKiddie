@@ -38,3 +38,4 @@ What changes as a result. Both positive and negative.
 | [004](004-action-shape-inference.md) | Action shape inference (run/prompt, no tier) | accepted |
 | [005](005-exploit-cards-in-knowledge.md) | Exploit cards in knowledge base, not separate index | accepted |
 | [006](006-postgres-listen-notify.md) | Postgres LISTEN/NOTIFY over polling | accepted |
+| [007](007-planner-fallback-tier.md) | Planner-as-fallback tier and ARTEX-style playbook | accepted |
