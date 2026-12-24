@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import {
   CTF_ACTIONS,
   PENTEST_PLAYBOOK,
+  ARTEX_PLAYBOOK,
   buildActionGraph,
   actionGraphToMermaid,
   simulateGraph,
@@ -13,6 +14,7 @@ const app = new Hono();
 const PLAYBOOKS: Record<string, Playbook> = {
   ctf: CTF_ACTIONS,
   pentest: PENTEST_PLAYBOOK,
+  artex: ARTEX_PLAYBOOK,
 };
 
 app.get("/playbooks/catalog", (c) => {
