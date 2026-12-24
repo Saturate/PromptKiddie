@@ -688,6 +688,54 @@ event
     out(await repo.listEvents(eid, o.type ? { type: o.type } : undefined));
   });
 
+// --- intent (ARTEX planner loop) --------------------------------------------
+const intent = program.command("intent").description("Exploration intents (ARTEX planner loop)");
+
+intent
+  .command("queue")
+  .description("Queue the next unit of work; deduped on the normalized goal")
+  .requiredOption("--goal <goal>", "one concrete direction to explore next")
+  .option("--rationale <text>", "why this is worth exploring now")
+  .option("--round <n>", "planner round", (v) => parseInt(v, 10))
+  .option("--engagement <id>")
+  .option("--force", "bypass source-repo guard")
+  .action(async (o) => {
+    guardSourceRepo(process.cwd(), "intent queue", o.force);
+    const eid = await resolveEngagementId(o.engagement);
+    const { id, inserted } = await repo.addIntent({ engagementId: eid, goal: o.goal, rationale: o.rationale, round: o.round });
+    if (inserted) {
+      await repo.emitEvent(eid, "IntentQueued", { id, goal: o.goal, rationale: o.rationale, round: o.round }, "planner");
+    }
+    out({ queued: inserted, id, duplicate: !inserted });
+  });
+
+intent
+  .command("list")
+  .option("--engagement <id>")
+  .action(async (o) => {
+    out(await repo.listIntents(await resolveEngagementId(o.engagement)));
+  });
+
+// --- goal (ARTEX planner verdict) -------------------------------------------
+const goal = program.command("goal").description("ARTEX planner goal verdict");
+
+goal
+  .command("judge")
+  .description("Signal the goal verdict and end the planner loop")
+  .requiredOption("--verdict <verdict>", "proven | exhausted")
+  .option("--summary <text>", "short rationale")
+  .option("--engagement <id>")
+  .option("--force", "bypass source-repo guard")
+  .action(async (o) => {
+    guardSourceRepo(process.cwd(), "goal judge", o.force);
+    if (o.verdict !== "proven" && o.verdict !== "exhausted") {
+      return program.error(`verdict must be 'proven' or 'exhausted', got '${o.verdict}'`);
+    }
+    const eid = await resolveEngagementId(o.engagement);
+    const type = o.verdict === "proven" ? "GoalProven" : "GoalExhausted";
+    out(await repo.emitEvent(eid, type, { reason: o.summary }, "planner"));
+  });
+
 // --- discovery ---------------------------------------------------------------
 const discovery = program.command("discovery").description("Knowledge atoms (positive/negative/attempted)");
 

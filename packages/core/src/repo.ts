@@ -14,6 +14,7 @@ import {
   discoveries,
   engagements,
   events,
+  intents,
   evidence,
   execDedup,
   findings,
@@ -46,6 +47,7 @@ export async function createEngagement(input: {
   group?: string;
   sourceUrl?: string;
   brief?: string;
+  playbook?: string;
 }) {
   const db = getDb();
   let slug = slugify(input.name);
@@ -65,6 +67,7 @@ export async function createEngagement(input: {
       group: input.group,
       sourceUrl: input.sourceUrl,
       brief: input.brief,
+      playbook: input.playbook,
     })
     .returning();
   return row;
@@ -1025,6 +1028,49 @@ export async function listDiscoveries(
 }
 
 export { buildLlmContext as getDiscoverySummary } from "./context-builder.js";
+
+// --- Intents (ADR-007: dedup + coverage ledger) -----------------------------
+
+/** Normalize a goal for dedup: trimmed, lowercased, whitespace collapsed. */
+export function normalizeGoal(goal: string): string {
+  return goal.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/**
+ * Record an exploration intent, deduped on the normalized goal per engagement.
+ * Returns the row id and whether it was newly inserted (`false` = duplicate).
+ */
+export async function addIntent(input: {
+  engagementId: string;
+  goal: string;
+  round?: number;
+  rationale?: string;
+  sourceEventId?: string;
+}): Promise<{ id: string | null; inserted: boolean }> {
+  const db = getDb();
+  const [row] = await db
+    .insert(intents)
+    .values({
+      engagementId: input.engagementId,
+      goal: input.goal,
+      goalNormalized: normalizeGoal(input.goal),
+      round: input.round ?? 0,
+      rationale: input.rationale,
+      sourceEventId: input.sourceEventId,
+    })
+    .onConflictDoNothing({ target: [intents.engagementId, intents.goalNormalized] })
+    .returning();
+  return { id: row?.id ?? null, inserted: !!row };
+}
+
+export async function listIntents(engagementId: string) {
+  const db = getDb();
+  return db
+    .select()
+    .from(intents)
+    .where(eq(intents.engagementId, engagementId))
+    .orderBy(desc(intents.createdAt));
+}
 
 // --- Exec dedup --------------------------------------------------------------
 

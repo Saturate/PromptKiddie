@@ -12,7 +12,7 @@ import { writeFileSync, mkdirSync, unlinkSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import {
-  CTF_ACTIONS,
+  getPlaybook,
   getRepo,
   type Action,
   type Playbook,
@@ -111,6 +111,11 @@ async function spawnAgentContainer(repo: Repo, engagementId: string, image: stri
     "-e", "PK_CONTAINER=1",
   ];
 
+  // Attach the agent to a specific docker network so it can reach a target that
+  // lives on one (e.g. the benchmark's pkbench network). Default bridge otherwise.
+  const agentNetwork = process.env.PK_AGENT_NETWORK;
+  if (agentNetwork) dockerArgs.push("--network", agentNetwork);
+
   // Write cartridge.toml so the harness inside the container can authenticate
   const configDir = "/tmp/pk-agent-configs";
   mkdirSync(configDir, { recursive: true, mode: 0o700 });
@@ -123,7 +128,7 @@ async function spawnAgentContainer(repo: Repo, engagementId: string, image: stri
   setTimeout(() => { try { unlinkSync(tomlPath); } catch {} }, 10000);
 
   // Forward auth tokens
-  for (const key of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]) {
+  for (const key of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "OLLAMA_HOST", "OLLAMA_MODELS"]) {
     if (process.env[key]) dockerArgs.push("-e", `${key}=${process.env[key]}`);
   }
 
@@ -175,7 +180,8 @@ async function spawnAgentContainer(repo: Repo, engagementId: string, image: stri
 export { startDaemon as startSupervisor };
 export async function startDaemon(opts: DaemonOpts) {
   const repo = getRepo();
-  const playbook = opts.playbook ?? CTF_ACTIONS;
+  const engForPlaybook = (await repo.getEngagement(opts.engagementId)) as { playbook?: string } | null;
+  const playbook = opts.playbook ?? getPlaybook(engForPlaybook?.playbook);
   const mode: DaemonMode = opts.mode ?? "standard";
   const maxConcurrent = opts.maxConcurrent ?? MODE_CONCURRENCY[mode];
   const activeActions = new Map<string, AbortController>();
@@ -197,6 +203,54 @@ export async function startDaemon(opts: DaemonOpts) {
   /** Returns true if an action is prompt-only (LLM tier, no script). */
   function isPromptOnly(action: Action): boolean {
     return !action.run && !!action.prompt;
+  }
+
+  // --- Quiescence / stall detection (ADR-007 phase 1) -----------------------
+  // Emits StallDetected after a quiet window so a fallback planner can dispatch
+  // the next uncovered work. Armed only when the playbook actually listens for
+  // StallDetected, so the CTF/pentest playbooks are unaffected. This is the
+  // quiet-period heuristic; the transactional fixed point and intent leases are
+  // phase 2 (ADR-007).
+  const STALL_QUIET_MS = Number(process.env.PK_STALL_QUIET_MS ?? 30000);
+  const STALL_MAX_ROUNDS = Number(process.env.PK_STALL_MAX_ROUNDS ?? 20);
+  const wantsStall = playbook.actions.some((a) => {
+    try {
+      return a.on({ id: "probe", type: "StallDetected", payload: {}, source: "daemon", engagementId: opts.engagementId, createdAt: new Date() });
+    } catch {
+      return false;
+    }
+  });
+  let lastEventAt = Date.now();
+  let stallRound = 0;
+  let loopTerminated = false;
+  let stallTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Dedup key for an event: distinguishes custom loop events (intent id) too. */
+  const payloadKeyFor = (event: { payload: Record<string, unknown> }): string =>
+    String(event.payload.hostname ?? event.payload.port ?? event.payload.product ?? event.payload.url ?? event.payload.id ?? "");
+
+  /** (Re)arm the quiet-window timer; emits StallDetected when genuinely idle. */
+  function armStallTimer(): void {
+    if (!wantsStall || loopTerminated) return;
+    if (stallTimer) clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      stallTimer = null;
+      if (loopTerminated) return;
+      const quiet = Date.now() - lastEventAt >= STALL_QUIET_MS - 50;
+      if (!quiet || activeActions.size > 0 || pendingLlmTasks.length > 0) {
+        armStallTimer();
+        return;
+      }
+      if (stallRound >= STALL_MAX_ROUNDS) {
+        console.log(`[daemon] stall cap (${STALL_MAX_ROUNDS}) reached; not emitting further StallDetected`);
+        return;
+      }
+      const round = stallRound++;
+      console.log(`[daemon] quiescent for ${STALL_QUIET_MS}ms; emitting StallDetected round ${round}`);
+      repo.emitEvent(opts.engagementId, "StallDetected", { round, force: true }, "daemon").catch((err) => {
+        console.error(`[daemon] failed to emit StallDetected: ${err instanceof Error ? err.message : String(err)}`);
+      });
+    }, STALL_QUIET_MS);
   }
 
   // WebSocket: use external broadcaster if provided, otherwise create standalone
@@ -367,7 +421,7 @@ export async function startDaemon(opts: DaemonOpts) {
       } catch {}
 
       // Forward auth tokens
-      for (const key of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]) {
+      for (const key of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "OLLAMA_HOST", "OLLAMA_MODELS"]) {
         if (process.env[key]) orchDockerArgs.push("-e", `${key}=${process.env[key]}`);
       }
 
@@ -567,10 +621,10 @@ export async function startDaemon(opts: DaemonOpts) {
     } finally {
       const key = [...activeActions.entries()].find(([k]) => k.startsWith(action.name))?.[0];
       if (key) activeActions.delete(key);
-      const payloadKey = event.payload.hostname ?? event.payload.port ?? event.payload.product ?? event.payload.url ?? "";
-      completedActions.add(`${action.name}:${event.type}:${payloadKey}`);
+      completedActions.add(`${action.name}:${event.type}:${payloadKeyFor(event)}`);
       opts.onActionEnd?.(action.name);
       bus.emit("slot_free", {});
+      armStallTimer();
     }
   }
 
@@ -610,6 +664,11 @@ export async function startDaemon(opts: DaemonOpts) {
 
   function evaluateAndDispatch(event: { type: string; payload: Record<string, unknown>; id?: string }) {
     opts.onEvent?.(event);
+    lastEventAt = Date.now();
+    if (event.type === "GoalProven" || event.type === "GoalExhausted") {
+      loopTerminated = true;
+      if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+    }
 
     const matched: Action[] = [];
     for (const action of playbook.actions) {
@@ -640,8 +699,7 @@ export async function startDaemon(opts: DaemonOpts) {
       // Build a dedup key from action name, event type, and payload-derived key.
       // This prevents the same action from re-running for identical events
       // while still allowing it to run for new payloads (e.g., different hostnames).
-      const payloadKey = event.payload.hostname ?? event.payload.port ?? event.payload.product ?? event.payload.url ?? "";
-      const key = `${action.name}:${event.type}:${payloadKey}`;
+      const key = `${action.name}:${event.type}:${payloadKeyFor(event)}`;
       if (completedActions.has(key)) {
         return false;
       }
@@ -663,6 +721,9 @@ export async function startDaemon(opts: DaemonOpts) {
 
     // Phase advancement (async, fire-and-forget; errors are logged)
     maybeAdvancePhase(event);
+
+    // Re-arm the quiet-window timer after processing every event.
+    armStallTimer();
   }
 
   /**
@@ -705,6 +766,8 @@ export async function startDaemon(opts: DaemonOpts) {
 
   const cleanup = async () => {
     closing = true;
+    if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+    loopTerminated = true;
     for (const [, ac] of activeActions) ac.abort();
     if (ownsWs) await ws.close();
     eventStream.close();

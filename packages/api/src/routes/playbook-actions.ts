@@ -1,21 +1,12 @@
 import { Hono } from "hono";
 import {
-  CTF_ACTIONS,
-  PENTEST_PLAYBOOK,
-  ARTEX_PLAYBOOK,
+  PLAYBOOKS,
   buildActionGraph,
   actionGraphToMermaid,
   simulateGraph,
-  type Playbook,
 } from "@promptkiddie/core";
 
 const app = new Hono();
-
-const PLAYBOOKS: Record<string, Playbook> = {
-  ctf: CTF_ACTIONS,
-  pentest: PENTEST_PLAYBOOK,
-  artex: ARTEX_PLAYBOOK,
-};
 
 app.get("/playbooks/catalog", (c) => {
   const list = Object.entries(PLAYBOOKS).map(([key, pb]) => ({

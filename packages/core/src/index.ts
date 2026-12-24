@@ -58,7 +58,8 @@ export {
 } from "./sdk.js";
 export { CTF_PLAYBOOK as CTF_ACTIONS } from "./actions/index.js";
 export { PENTEST_PLAYBOOK, runPhasedPentest } from "./actions/index.js";
-export { ARTEX_PLAYBOOK, parsePlannerOutput } from "./actions/index.js";
+export { ARTEX_PLAYBOOK } from "./actions/index.js";
+export { PLAYBOOKS, DEFAULT_PLAYBOOK_KEY, getPlaybook } from "./actions/index.js";
 export { buildActionGraph, actionGraphToMermaid, simulateGraph, type ActionGraph, type ActionNode, type ActionEdge, type SimulationStep } from "./action-graph.js";
 export {
   webFingerprint, headerInspect, wafDetect,

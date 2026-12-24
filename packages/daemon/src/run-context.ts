@@ -101,6 +101,15 @@ export function createRunContext(opts: RunContextOpts): RunContext {
       await repo.emitEvent(engagementId, type, payload, "daemon");
     },
 
+    async queueIntent(goal: string, payload: Record<string, unknown> = {}): Promise<boolean> {
+      const round = typeof payload.round === "number" ? payload.round : Number(payload.round ?? 0);
+      const rationale = typeof payload.rationale === "string" ? payload.rationale : undefined;
+      const { id, inserted } = await repo.addIntent({ engagementId, goal, round, rationale });
+      if (!inserted) return false;
+      await repo.emitEvent(engagementId, "IntentQueued", { ...payload, id, goal }, "daemon");
+      return true;
+    },
+
     async searchExploitIndex(_product: string, _version: string): Promise<ExploitHit[]> {
       const results = await searchKB(`${_product} ${_version} CVE exploit`, { limit: 5 });
       return results

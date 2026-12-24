@@ -26,6 +26,7 @@ const WRITE_TOOLS = new Set([
   "update_finding", "update_target", "update_service", "update_objective",
   "capture_flag", "start_agent_run", "finish_agent_run", "add_agent_log",
   "advance_phase", "set_engagement_status", "register_webshell",
+  "queue_intent", "judge_goal",
 ]);
 
 const SOURCE_REPO = isSourceRepo(process.cwd());
@@ -68,9 +69,10 @@ server.tool(
     name: z.string(),
     type: z.enum(["ctf", "whitebox", "blackbox", "bugbounty"]),
     scope: z.string().optional(),
+    playbook: z.enum(["ctf", "pentest", "artex"]).optional().describe("Playbook the daemon runs; defaults to ctf"),
   },
-  async ({ name, type, scope }) => {
-    const eng = await repo.createEngagement({ name, type, scope });
+  async ({ name, type, scope, playbook }) => {
+    const eng = await repo.createEngagement({ name, type, scope, playbook });
     return json(eng);
   },
 );
@@ -630,6 +632,40 @@ server.tool(
   },
   async ({ engagementId, category, type }) =>
     json(await repo.listDiscoveries(engagementId, { category, type })),
+);
+
+// --- Planner loop (ADR-007) --------------------------------------------------
+
+server.tool(
+  "queue_intent",
+  "Queue the next unit of exploration work as an intent. Deduped on the normalized goal, so proposing the same direction twice dispatches it only once. Call once per direction the planner wants explored next.",
+  {
+    engagementId: z.string().uuid(),
+    goal: z.string().describe("One concrete direction to explore next, e.g. 'Enumerate SMB shares on 10.0.0.5'"),
+    rationale: z.string().optional().describe("Why this is worth exploring given current coverage"),
+    round: z.number().int().optional().describe("Planner round that produced this intent"),
+  },
+  async ({ engagementId, goal, rationale, round }) => {
+    const { id, inserted } = await repo.addIntent({ engagementId, goal, rationale, round });
+    if (inserted) {
+      await repo.emitEvent(engagementId, "IntentQueued", { id, goal, rationale, round }, "planner");
+    }
+    return json({ queued: inserted, id, duplicate: !inserted });
+  },
+);
+
+server.tool(
+  "judge_goal",
+  "Signal the goal's verdict when no further intents are worth queueing: 'proven' when the objective is achieved, 'exhausted' when coverage is complete without success. Ends the planner loop.",
+  {
+    engagementId: z.string().uuid(),
+    verdict: z.enum(["proven", "exhausted"]),
+    summary: z.string().optional().describe("Short rationale for the verdict"),
+  },
+  async ({ engagementId, verdict, summary }) => {
+    const type = verdict === "proven" ? "GoalProven" : "GoalExhausted";
+    return json(await repo.emitEvent(engagementId, type, { reason: summary }, "planner"));
+  },
 );
 
 // --- Agent log ---------------------------------------------------------------

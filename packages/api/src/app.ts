@@ -13,6 +13,7 @@ import ports from "./routes/ports.js";
 import webshells from "./routes/webshells.js";
 import events from "./routes/events.js";
 import discoveries from "./routes/discoveries.js";
+import intents from "./routes/intents.js";
 import execDedup from "./routes/exec-dedup.js";
 import knowledge from "./routes/knowledge.js";
 import settings from "./routes/settings.js";
@@ -35,6 +36,7 @@ export function createApp() {
   app.route("/", webshells);
   app.route("/", events);
   app.route("/", discoveries);
+  app.route("/", intents);
   app.route("/", execDedup);
   app.route("/", knowledge);
   app.route("/", settings);

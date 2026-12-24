@@ -263,6 +263,19 @@ export interface RunContext {
   discover(type: "positive" | "negative" | "attempted", category: string, summary: string, detail?: Record<string, unknown>): Promise<void>;
 
   /**
+   * Queue a unit of work as an intent, deduplicated on the normalized goal.
+   * Emits `IntentQueued` only when the intent is new, and returns `false` when
+   * an equivalent intent already exists, so a planner can propose freely without
+   * re-dispatching the same direction across rounds (ADR-007).
+   *
+   * @example
+   * ```ts
+   * await ctx.queueIntent("Enumerate SMB shares on 10.0.0.5", { round: 2 });
+   * ```
+   */
+  queueIntent(goal: string, payload?: Record<string, unknown>): Promise<boolean>;
+
+  /**
    * Register a file as engagement evidence (hashed and linked in DB).
    *
    * @example
@@ -458,6 +471,8 @@ export interface MockContext extends RunContext {
   emitted: Array<{ type: string; payload: Record<string, unknown> }>;
   /** Discoveries recorded via {@link RunContext.discover}. */
   discoveries: Array<{ type: string; category: string; summary: string; detail?: Record<string, unknown> }>;
+  /** Intents queued via {@link RunContext.queueIntent} (deduped on normalized goal). */
+  queuedIntents: Array<{ goal: string; payload?: Record<string, unknown> }>;
   /** Evidence files registered via {@link RunContext.evidence}. */
   evidenceFiles: Array<{ path: string; type: string }>;
   /** Messages logged via {@link RunContext.log}. */
@@ -496,6 +511,7 @@ export interface MockContext extends RunContext {
 export function createMockContext(opts: MockContextOpts = {}): MockContext {
   const emitted: MockContext["emitted"] = [];
   const discoveries: MockContext["discoveries"] = [];
+  const queuedIntents: MockContext["queuedIntents"] = [];
   const evidenceFiles: MockContext["evidenceFiles"] = [];
   const logs: string[] = [];
   const reprioritized: MockContext["reprioritized"] = [];
@@ -532,6 +548,7 @@ export function createMockContext(opts: MockContextOpts = {}): MockContext {
     engagement,
     emitted,
     discoveries,
+    queuedIntents,
     evidenceFiles,
     logs,
     reprioritized,
@@ -581,6 +598,16 @@ export function createMockContext(opts: MockContextOpts = {}): MockContext {
     async spawnLlm(task, llmOpts) {
       llmCalls.push({ task, opts: llmOpts });
       return "mock-llm-response";
+    },
+
+    async queueIntent(goal, payload) {
+      const norm = goal.trim().toLowerCase().replace(/\s+/g, " ");
+      if (queuedIntents.some((q) => q.goal.trim().toLowerCase().replace(/\s+/g, " ") === norm)) {
+        return false;
+      }
+      queuedIntents.push({ goal, payload });
+      emitted.push({ type: "IntentQueued", payload: { ...payload, goal } });
+      return true;
     },
 
     async discover(type, category, summary, detail) {

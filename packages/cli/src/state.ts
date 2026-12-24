@@ -32,6 +32,7 @@ export async function setActiveEngagement(id: string): Promise<void> {
 export async function resolveEngagementId(flag?: string): Promise<string> {
   if (flag) return flag;
   if (process.env.PK_ENGAGEMENT) return process.env.PK_ENGAGEMENT;
+  if (process.env.ENGAGEMENT_ID) return process.env.ENGAGEMENT_ID;
   const state = await read();
   if (state.activeEngagementId) return state.activeEngagementId;
   throw new Error(
