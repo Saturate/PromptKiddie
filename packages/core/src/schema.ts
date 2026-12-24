@@ -121,6 +121,8 @@ export const engagements = pgTable("engagements", {
   brief: text("brief"),
   /** Free-form scope summary; structured targets live in `targets`. */
   scope: text("scope"),
+  /** Playbook key the daemon runs for this engagement (see core PLAYBOOKS). Null = default. */
+  playbook: text("playbook"),
   /** Rules of Engagement: authorization, allowed/disallowed actions, windows. */
   roe: jsonb("roe").$type<Record<string, unknown>>(),
   /** Registered webshell sessions: [{name, url, param}]. */

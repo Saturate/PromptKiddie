@@ -6,7 +6,7 @@ import { loadConfig } from "./config.js";
 import type { ServiceApp, ServiceCred, ServiceCve } from "./schema.js";
 
 export interface Repo {
-  createEngagement(input: { name: string; type: string; scope?: string; group?: string; sourceUrl?: string; brief?: string }): Promise<unknown>;
+  createEngagement(input: { name: string; type: string; scope?: string; group?: string; sourceUrl?: string; brief?: string; playbook?: string }): Promise<unknown>;
   listEngagements(): Promise<unknown[]>;
   getEngagement(id: string): Promise<unknown>;
   updateEngagement(id: string, input: Record<string, unknown>): Promise<unknown>;

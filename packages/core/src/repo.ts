@@ -47,6 +47,7 @@ export async function createEngagement(input: {
   group?: string;
   sourceUrl?: string;
   brief?: string;
+  playbook?: string;
 }) {
   const db = getDb();
   let slug = slugify(input.name);
@@ -66,6 +67,7 @@ export async function createEngagement(input: {
       group: input.group,
       sourceUrl: input.sourceUrl,
       brief: input.brief,
+      playbook: input.playbook,
     })
     .returning();
   return row;

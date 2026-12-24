@@ -12,7 +12,7 @@ import { writeFileSync, mkdirSync, unlinkSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import {
-  CTF_ACTIONS,
+  getPlaybook,
   getRepo,
   type Action,
   type Playbook,
@@ -175,7 +175,8 @@ async function spawnAgentContainer(repo: Repo, engagementId: string, image: stri
 export { startDaemon as startSupervisor };
 export async function startDaemon(opts: DaemonOpts) {
   const repo = getRepo();
-  const playbook = opts.playbook ?? CTF_ACTIONS;
+  const engForPlaybook = (await repo.getEngagement(opts.engagementId)) as { playbook?: string } | null;
+  const playbook = opts.playbook ?? getPlaybook(engForPlaybook?.playbook);
   const mode: DaemonMode = opts.mode ?? "standard";
   const maxConcurrent = opts.maxConcurrent ?? MODE_CONCURRENCY[mode];
   const activeActions = new Map<string, AbortController>();

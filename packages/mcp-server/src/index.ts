@@ -69,9 +69,10 @@ server.tool(
     name: z.string(),
     type: z.enum(["ctf", "whitebox", "blackbox", "bugbounty"]),
     scope: z.string().optional(),
+    playbook: z.enum(["ctf", "pentest", "artex"]).optional().describe("Playbook the daemon runs; defaults to ctf"),
   },
-  async ({ name, type, scope }) => {
-    const eng = await repo.createEngagement({ name, type, scope });
+  async ({ name, type, scope, playbook }) => {
+    const eng = await repo.createEngagement({ name, type, scope, playbook });
     return json(eng);
   },
 );
