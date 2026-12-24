@@ -111,6 +111,11 @@ async function spawnAgentContainer(repo: Repo, engagementId: string, image: stri
     "-e", "PK_CONTAINER=1",
   ];
 
+  // Attach the agent to a specific docker network so it can reach a target that
+  // lives on one (e.g. the benchmark's pkbench network). Default bridge otherwise.
+  const agentNetwork = process.env.PK_AGENT_NETWORK;
+  if (agentNetwork) dockerArgs.push("--network", agentNetwork);
+
   // Write cartridge.toml so the harness inside the container can authenticate
   const configDir = "/tmp/pk-agent-configs";
   mkdirSync(configDir, { recursive: true, mode: 0o700 });
