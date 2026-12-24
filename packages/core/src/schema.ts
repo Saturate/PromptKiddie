@@ -543,3 +543,34 @@ export const execDedup = pgTable(
     uniqueIndex("exec_dedup_lookup_idx").on(t.engagementId, t.commandNormalized, t.target, t.exitCode),
   ],
 );
+
+/** Intent status. Only "queued" is used in the dedup+ledger phase; the rest are for the future claim model. */
+export const intentStatus = pgEnum("intent_status", ["queued", "running", "done", "failed"]);
+
+/**
+ * Exploration intents (ADR-007). A durable dedup + coverage ledger behind the
+ * ARTEX playbook's IntentQueued events: the planner records each unit of work
+ * here, deduped on the normalized goal, before it is dispatched, so the same
+ * direction is not re-proposed across planner rounds. Claim/lease columns for
+ * parallel workers come in a later phase.
+ */
+export const intents = pgTable(
+  "intents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    engagementId: uuid("engagement_id")
+      .notNull()
+      .references(() => engagements.id, { onDelete: "cascade" }),
+    goal: text("goal").notNull(),
+    goalNormalized: text("goal_normalized").notNull(),
+    status: intentStatus("status").notNull().default("queued"),
+    round: integer("round").notNull().default(0),
+    rationale: text("rationale"),
+    sourceEventId: uuid("source_event_id").references(() => events.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("intents_engagement_idx").on(t.engagementId),
+    uniqueIndex("intents_dedup_idx").on(t.engagementId, t.goalNormalized),
+  ],
+);

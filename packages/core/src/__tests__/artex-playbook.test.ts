@@ -120,3 +120,21 @@ describe("artex_verdict", () => {
     expect(ctx.discoveries[0].type).toBe("negative");
   });
 });
+
+describe("ctx.queueIntent (dedup ledger)", () => {
+  it("dedups on the normalized goal and emits IntentQueued only once", async () => {
+    const ctx = createMockContext({ target: "10.0.0.9" });
+    expect(await ctx.queueIntent("Enumerate  SMB ")).toBe(true);
+    expect(await ctx.queueIntent("enumerate smb")).toBe(false);
+    expect(ctx.queuedIntents).toHaveLength(1);
+    expect(ctx.emitted.filter((e) => e.type === "IntentQueued")).toHaveLength(1);
+  });
+
+  it("artex_seed queues its recon intent through the ledger", async () => {
+    const ctx = createMockContext({ target: "10.0.0.5", event: { type: "EngagementStarted", payload: {} } });
+    await action("artex_seed").run!(ctx);
+    expect(ctx.queuedIntents).toHaveLength(1);
+    expect(ctx.emitted[0].type).toBe("IntentQueued");
+    expect(String(ctx.emitted[0].payload.goal)).toContain("10.0.0.5");
+  });
+});

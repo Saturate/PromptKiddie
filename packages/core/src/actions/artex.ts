@@ -100,11 +100,7 @@ const seed: Action = {
   on: (e) => e.type === "EngagementStarted",
   emits: ["IntentQueued"],
   async run(ctx) {
-    await ctx.emit("IntentQueued", {
-      id: `seed-${Date.now()}`,
-      goal: `Recon ${ctx.target}: discover live services, versions and exposed surfaces.`,
-      round: 0,
-    });
+    await ctx.queueIntent(`Recon ${ctx.target}: discover live services, versions and exposed surfaces.`, { round: 0 });
   },
 };
 

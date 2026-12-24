@@ -67,6 +67,8 @@ export interface Repo {
   addDiscovery(input: { engagementId: string; type: string; category: string; summary: string; detail?: Record<string, unknown>; sourceEventId?: string; parentId?: string }): Promise<unknown>;
   listDiscoveries(engagementId: string, opts?: { category?: string; type?: string }): Promise<unknown[]>;
   getDiscoverySummary(engagementId: string): Promise<unknown>;
+  addIntent(input: { engagementId: string; goal: string; round?: number; rationale?: string; sourceEventId?: string }): Promise<{ id: string | null; inserted: boolean }>;
+  listIntents(engagementId: string): Promise<unknown[]>;
   recordExecOutcome(engagementId: string, command: string, target: string, exitCode: number, outcomeSummary?: string): Promise<unknown>;
   getExecDedup(engagementId: string): Promise<unknown[]>;
   isExecBlocked(engagementId: string, command: string, target: string): Promise<boolean>;
@@ -128,6 +130,8 @@ function createLocalRepo(): Repo {
     addDiscovery: async (i) => (await r).addDiscovery(i as Parameters<Awaited<typeof r>["addDiscovery"]>[0]),
     listDiscoveries: async (eid, opts) => (await r).listDiscoveries(eid, opts as Parameters<Awaited<typeof r>["listDiscoveries"]>[1]),
     getDiscoverySummary: async (eid) => (await r).getDiscoverySummary(eid),
+    addIntent: async (i) => (await r).addIntent(i as Parameters<Awaited<typeof r>["addIntent"]>[0]),
+    listIntents: async (eid) => (await r).listIntents(eid),
     recordExecOutcome: async (eid, cmd, tgt, exit, summary) => (await r).recordExecOutcome(eid, cmd, tgt, exit, summary),
     getExecDedup: async (eid) => (await r).getExecDedup(eid),
     isExecBlocked: async (eid, cmd, tgt) => (await r).isExecBlocked(eid, cmd, tgt),
@@ -224,6 +228,8 @@ function createHttpRepo(baseUrl: string, secret: string | null): Repo {
       return get<unknown[]>(`/engagements/${eid}/discoveries${qs ? `?${qs}` : ""}`);
     },
     getDiscoverySummary: (eid) => get(`/engagements/${eid}/discoveries/summary`),
+    addIntent: (i) => post(`/engagements/${i.engagementId}/intents`, i) as Promise<{ id: string | null; inserted: boolean }>,
+    listIntents: (eid) => get<unknown[]>(`/engagements/${eid}/intents`),
     recordExecOutcome: (eid, cmd, tgt, exit, summary) => post(`/engagements/${eid}/exec-dedup`, { command: cmd, target: tgt, exitCode: exit, outcomeSummary: summary }),
     getExecDedup: (eid) => get<unknown[]>(`/engagements/${eid}/exec-dedup`),
     isExecBlocked: (eid, cmd, tgt) => get(`/engagements/${eid}/exec-dedup/blocked?command=${encodeURIComponent(cmd)}&target=${encodeURIComponent(tgt)}`),
