@@ -1,0 +1,22 @@
+# Isolated benchmark target for ARTEX vs PromptKiddie.
+#
+# No host ports are published: the target is reachable only from inside the
+# `pkbench` network. Attach each tool's worker/agent containers to `pkbench`
+# (docker network connect pkbench <container>) so they can reach http://shop:8080.
+# The shop can reach `internal` by name; nothing here reaches the host network.
+name: pkbench
+
+networks:
+  pkbench:
+    name: pkbench
+
+services:
+  shop:
+    build: ./target/shop
+    networks: [pkbench]
+    restart: unless-stopped
+
+  internal:
+    build: ./target/internal
+    networks: [pkbench]
+    restart: unless-stopped
