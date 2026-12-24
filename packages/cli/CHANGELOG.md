@@ -1,3 +1,9 @@
+## 0.1.5 (2026-12-24)
+
+### Features
+
+- shared workspace model for pk engage (#39)
+
 ## 0.1.4 (2026-12-04)
 
 ### Features

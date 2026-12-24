@@ -1,3 +1,9 @@
+## 0.1.6 (2026-12-24)
+
+### Features
+
+- add ARTEX-style planner/worker playbook (#40)
+
 ## 0.1.5 (2026-11-11)
 
 ### Features
